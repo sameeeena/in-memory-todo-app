@@ -1,0 +1,9 @@
+[project]
+name = "todo-app"
+version = "0.1.0"
+description = "A simple in-memory todo application"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
