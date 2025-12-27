@@ -3,7 +3,8 @@ name = "todo-app"
 version = "0.1.0"
 description = "A simple in-memory todo application"
 dependencies = [
-    "google-generativeai"
+    "google-generativeai",
+    "rich"
 ]
 
 [tool.pytest.ini_options]

@@ -1,19 +1,76 @@
 import sys
 import shlex
-from typing import Optional, List
-from .core import TodoList, TaskNotFoundError
-from .persistence import PersistenceManager
+from typing import Optional, List, Dict, Tuple
+from datetime import date
+from rich.console import Console
+from rich.table import Table
+from .core import TodoList, TaskNotFoundError, Priority, TodoItem
 
 class TodoCLI:
     def __init__(self, todo_list: Optional[TodoList] = None):
         self.todo_list = todo_list or TodoList()
+        from .persistence import PersistenceManager
         self.persistence_manager = PersistenceManager()
+        self.console = Console()
 
     def _save(self):
         self.persistence_manager.save(
             self.todo_list.get_tasks(),
             self.todo_list._next_id
         )
+
+    def _render_table(self, tasks: List[TodoItem], title: str = "Tasks"):
+        if not tasks:
+            print("No tasks found.")
+            return
+
+        table = Table(title=title)
+        table.add_column("ID", justify="right", style="cyan", no_wrap=True)
+        table.add_column("Status", justify="center")
+        table.add_column("Priority", justify="center")
+        table.add_column("Due Date", justify="center", style="magenta")
+        table.add_column("Description", style="green")
+
+        priority_colors = {
+            Priority.HIGH: "bold red",
+            Priority.MEDIUM: "yellow",
+            Priority.LOW: "blue"
+        }
+
+        for task in tasks:
+            status = "[bold green]✔[/]" if task.completed else "[bold red]✘[/]"
+            p_color = priority_colors.get(task.priority, "white")
+            priority_str = f"[{p_color}]{task.priority.value.upper()}[/]"
+            due_str = str(task.due_date) if task.due_date else "-"
+            
+            table.add_row(
+                str(task.id),
+                status,
+                priority_str,
+                due_str,
+                task.description
+            )
+
+        self.console.print(table)
+
+    def _parse_flags(self, args: List[str]) -> Tuple[List[str], Dict[str, str]]:
+        """Separates positional arguments from --flags."""
+        positional = []
+        flags = {}
+        i = 0
+        while i < len(args):
+            if args[i].startswith("--"):
+                flag_name = args[i][2:]
+                if i + 1 < len(args):
+                    flags[flag_name] = args[i+1]
+                    i += 2
+                else:
+                    flags[flag_name] = True
+                    i += 1
+            else:
+                positional.append(args[i])
+                i += 1
+        return positional, flags
 
     def run(self):
         print("Todo App CLI - Type 'help' for commands.")
@@ -42,13 +99,15 @@ class TodoCLI:
                 elif command == "add":
                     self.handle_add(args)
                 elif command == "view":
-                    self.handle_view()
+                    self.handle_view(args)
                 elif command == "complete":
                     self.handle_complete(args)
                 elif command == "update":
                     self.handle_update(args)
                 elif command == "delete":
                     self.handle_delete(args)
+                elif command == "search":
+                    self.handle_search(args)
                 else:
                     print(f"Unknown command: {command}")
             except EOFError:
@@ -58,30 +117,57 @@ class TodoCLI:
 
     def show_help(self):
         print("Available commands:")
-        print("  add <description>       - Add a new task")
-        print("  view                    - View all tasks")
-        print("  complete <id>           - Mark a task as complete")
-        print("  update <id> <desc>      - Update task description")
-        print("  delete <id>             - Delete a task")
-        print("  exit / quit             - Exit the application")
+        print("  add <desc> [--priority p] [--due date]  - Add a new task")
+        print("  view [--status s] [--priority p]        - View tasks (optionally filtered)")
+        print("  search <keyword>                        - Search tasks by description")
+        print("  complete <id>                           - Mark a task as complete")
+        print("  update <id> [desc] [--priority p] ...   - Update task fields")
+        print("  delete <id>                             - Delete a task")
+        print("  exit / quit                             - Exit the application")
 
     def handle_add(self, args):
-        if not args:
-            print("Usage: add <description>")
+        pos_args, flags = self._parse_flags(args)
+        if not pos_args:
+            print("Usage: add <description> [--priority high|medium|low] [--due YYYY-MM-DD]")
             return
-        description = " ".join(args)
-        task = self.todo_list.add_task(description)
+        
+        description = " ".join(pos_args)
+        priority = Priority.from_str(flags.get("priority", "medium"))
+        due_date = None
+        if "due" in flags:
+            try:
+                due_date = date.fromisoformat(flags["due"])
+            except ValueError:
+                print(f"Warning: Invalid date format '{flags['due']}'. Use YYYY-MM-DD.")
+
+        task = self.todo_list.add_task(description, priority=priority, due_date=due_date)
         print(f"Task '{task.description}' added with ID {task.id}.")
         self._save()
 
-    def handle_view(self):
-        tasks = self.todo_list.get_tasks()
-        if not tasks:
-            print("No tasks found.")
+    def handle_view(self, args):
+        pos_args, flags = self._parse_flags(args)
+        status_filter = None
+        if "status" in flags:
+            val = str(flags["status"]).lower()
+            if val == "completed":
+                status_filter = True
+            elif val == "incomplete":
+                status_filter = False
+        
+        priority_filter = None
+        if "priority" in flags:
+            priority_filter = Priority.from_str(str(flags["priority"]))
+
+        tasks = self.todo_list.get_tasks(status=status_filter, priority=priority_filter)
+        self._render_table(tasks, title="Todo List")
+
+    def handle_search(self, args):
+        if not args:
+            print("Usage: search <keyword>")
             return
-        for task in tasks:
-            status = "[X]" if task.completed else "[ ]"
-            print(f"{task.id}. {status} {task.description}")
+        keyword = " ".join(args)
+        tasks = self.todo_list.search(keyword)
+        self._render_table(tasks, title=f"Search Results for '{keyword}'")
 
     def handle_complete(self, args):
         if not args:
@@ -98,14 +184,33 @@ class TodoCLI:
             print(f"Error: {e}")
 
     def handle_update(self, args):
-        if len(args) < 2:
-            print("Usage: update <id> <new description>")
+        pos_args, flags = self._parse_flags(args)
+        if not pos_args:
+            print("Usage: update <id> [new description] [--priority p] [--due d]")
             return
+        
         try:
-            task_id = int(args[0])
-            new_description = " ".join(args[1:])
-            task = self.todo_list.update_task(task_id, new_description)
-            print(f"Task ID {task.id} updated to '{task.description}'.")
+            task_id = int(pos_args[0])
+            new_description = " ".join(pos_args[1:]) if len(pos_args) > 1 else None
+            
+            priority = None
+            if "priority" in flags:
+                priority = Priority.from_str(flags["priority"])
+            
+            due_date = None
+            if "due" in flags:
+                try:
+                    due_date = date.fromisoformat(flags["due"])
+                except ValueError:
+                    print(f"Warning: Invalid date format '{flags['due']}'.")
+
+            task = self.todo_list.update_task(
+                task_id, 
+                new_description=new_description,
+                priority=priority,
+                due_date=due_date
+            )
+            print(f"Task ID {task.id} updated.")
             self._save()
         except ValueError:
             print("Error: Task ID must be an integer.")

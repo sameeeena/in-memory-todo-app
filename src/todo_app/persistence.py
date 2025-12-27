@@ -1,7 +1,8 @@
 import json
 import os
-from typing import List, Tuple
-from .core import TodoItem
+from typing import List, Tuple, Optional
+from datetime import date
+from .core import TodoItem, Priority
 
 class PersistenceManager:
     def __init__(self, file_path: str = "tasks.json"):
@@ -12,7 +13,13 @@ class PersistenceManager:
         data = {
             "next_id": next_id,
             "tasks": [
-                {"id": t.id, "description": t.description, "completed": t.completed}
+                {
+                    "id": t.id, 
+                    "description": t.description, 
+                    "completed": t.completed,
+                    "priority": t.priority.value,
+                    "due_date": t.due_date.isoformat() if t.due_date else None
+                }
                 for t in tasks
             ]
         }
@@ -30,10 +37,19 @@ class PersistenceManager:
             
             next_id = data.get("next_id", 1)
             tasks_data = data.get("tasks", [])
-            tasks = [
-                TodoItem(id=t["id"], description=t["description"], completed=t["completed"])
-                for t in tasks_data
-            ]
+            tasks = []
+            for t in tasks_data:
+                due_date = None
+                if t.get("due_date"):
+                    due_date = date.fromisoformat(t["due_date"])
+                
+                tasks.append(TodoItem(
+                    id=t["id"], 
+                    description=t["description"], 
+                    completed=t["completed"],
+                    priority=Priority.from_str(t.get("priority", "medium")),
+                    due_date=due_date
+                ))
             return tasks, next_id
         except (json.JSONDecodeError, KeyError, TypeError):
             # If corrupted, return empty
