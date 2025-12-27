@@ -18,9 +18,12 @@ class TodoItem:
     completed: bool = False
 
 class TodoList:
-    def __init__(self):
+    def __init__(self, initial_tasks: Optional[List[TodoItem]] = None, start_id: int = 1):
         self._tasks: Dict[int, TodoItem] = {}
-        self._next_id: int = 1
+        if initial_tasks:
+            for task in initial_tasks:
+                self._tasks[task.id] = task
+        self._next_id: int = start_id
 
     def add_task(self, description: str) -> TodoItem:
         """Adds a new task and returns it."""

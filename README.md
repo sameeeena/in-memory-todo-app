@@ -8,6 +8,7 @@ A simple command-line interface (CLI) application to manage tasks in memory.
 - Mark tasks as complete by ID
 - Update task descriptions by ID
 - Delete tasks by ID
+- **Automatic Persistence**: Tasks are saved to `tasks.json` and loaded on startup.
 
 ## Installation
 
