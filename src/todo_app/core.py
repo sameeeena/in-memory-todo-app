@@ -19,8 +19,18 @@ class Priority:
     HIGH = "high"
 
     @staticmethod
-    def from_str(value: str) -> str:
-        return value if value else Priority.MEDIUM
+    def from_str(value: Optional[str]) -> str:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return Priority.MEDIUM
+        
+        # Ensure it is a string
+        val_str = str(value).strip()
+        val_lower = val_str.lower()
+        
+        # Return lower case for standard ones, else preserved case
+        if val_lower in [Priority.LOW, Priority.MEDIUM, Priority.HIGH]:
+            return val_lower
+        return val_str
 
 @dataclass
 class TodoItem:

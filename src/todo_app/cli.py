@@ -60,8 +60,12 @@ class TodoCLI:
         for task in tasks:
             status = "[bold green]✔[/]" if task.completed else "[bold red]✘[/]"
             p_color = priority_colors.get(task.priority.lower(), "white")
-            priority_str = f"[{p_color}]{task.priority.upper()}[/]"
-            due_str = str(task.due_date) if task.due_date else "-"
+            # Explicitly cast priority to upper case for the display string
+            display_priority = str(task.priority).upper()
+            priority_str = f"[{p_color}]{display_priority}[/]"
+            
+            # Ensure due date is visible, show "NONE" if empty
+            due_str = str(task.due_date) if task.due_date else "[grey50]NONE[/]"
             
             table.add_row(
                 str(task.id),
@@ -170,17 +174,21 @@ class TodoCLI:
             return
         
         description = " ".join(pos_args)
-        priority = Priority.from_str(str(flags.get("priority", "medium")))
+        
+        # Explicitly check flags for priority
+        raw_priority = flags.get("priority")
+        priority = Priority.from_str(raw_priority) if raw_priority is not None else Priority.MEDIUM
+        
         due_date = None
         if "due" in flags:
             try:
-                due_date = date.fromisoformat(flags["due"])
+                due_date = date.fromisoformat(str(flags["due"]))
             except ValueError:
                 print(f"Warning: Invalid date format '{flags['due']}'. Use YYYY-MM-DD.")
 
         task = self.todo_list.add_task(description, priority=priority, due_date=due_date)
         self._print_feedback(
-            f"Task '[cyan]{task.description}[/]' added with ID [bold cyan]{task.id}[/].",
+            f"Task '[cyan]{task.description}[/]' added with ID [bold cyan]{task.id}[/] (Priority: {task.priority.upper()}, Due: {task.due_date or 'None'}).",
             title="Task Added"
         )
         self._save()
@@ -244,7 +252,7 @@ class TodoCLI:
             due_date = None
             if "due" in flags:
                 try:
-                    due_date = date.fromisoformat(flags["due"])
+                    due_date = date.fromisoformat(str(flags["due"]))
                 except ValueError:
                     print(f"Warning: Invalid date format '{flags['due']}'.")
 
@@ -255,7 +263,7 @@ class TodoCLI:
                 due_date=due_date
             )
             self._print_feedback(
-                f"Task ID [bold cyan]{task.id}[/] updated.",
+                f"Task ID [bold cyan]{task.id}[/] updated (Priority: {task.priority.upper()}, Due: {task.due_date or 'None'}).",
                 title="Task Updated"
             )
             self._save()
