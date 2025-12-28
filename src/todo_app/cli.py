@@ -4,6 +4,8 @@ from typing import Optional, List, Dict, Tuple
 from datetime import date
 from rich.console import Console
 from rich.table import Table
+from rich.panel import Panel
+from rich import box
 from .core import TodoList, TaskNotFoundError, Priority, TodoItem
 
 class TodoCLI:
@@ -12,6 +14,24 @@ class TodoCLI:
         from .persistence import PersistenceManager
         self.persistence_manager = PersistenceManager()
         self.console = Console()
+
+    def _print_feedback(self, message: str, title: str = "Success", style: str = "green"):
+        self.console.print(Panel(
+            message,
+            title=title,
+            expand=False,
+            border_style=style,
+            box=box.ASCII2
+        ))
+
+    def _print_error(self, message: str):
+        self.console.print(Panel(
+            f"[bold red]Error[/]\n{message}",
+            title="Error",
+            expand=False,
+            border_style="red",
+            box=box.ASCII2
+        ))
 
     def _save(self):
         self.persistence_manager.save(
@@ -24,7 +44,7 @@ class TodoCLI:
             print("No tasks found.")
             return
 
-        table = Table(title=title)
+        table = Table(title=f"[bold magenta]{title}[/]", box=box.ASCII2, border_style="yellow")
         table.add_column("ID", justify="right", style="cyan", no_wrap=True)
         table.add_column("Status", justify="center")
         table.add_column("Priority", justify="center")
@@ -59,21 +79,34 @@ class TodoCLI:
         flags = {}
         i = 0
         while i < len(args):
-            if args[i].startswith("--"):
-                flag_name = args[i][2:]
-                if i + 1 < len(args):
-                    flags[flag_name] = args[i+1]
-                    i += 2
-                else:
-                    flags[flag_name] = True
+            arg = args[i]
+            if arg.startswith("--"):
+                if "=" in arg:
+                    flag_name, value = arg[2:].split("=", 1)
+                    flags[flag_name] = value
                     i += 1
+                else:
+                    flag_name = arg[2:]
+                    if i + 1 < len(args) and not args[i+1].startswith("--"):
+                        flags[flag_name] = args[i+1]
+                        i += 2
+                    else:
+                        flags[flag_name] = True
+                        i += 1
             else:
-                positional.append(args[i])
+                positional.append(arg)
                 i += 1
         return positional, flags
 
     def run(self):
         print("Todo App CLI - Type 'help' for commands.")
+        self.console.print(Panel(
+            "[bold magenta]Welcome to your Todo App![/]",
+            title="Welcome",
+            box=box.ASCII2,
+            border_style="magenta",
+            expand=False
+        ))
         while True:
             try:
                 line = input("> ").strip()
@@ -116,14 +149,19 @@ class TodoCLI:
                 print(f"An unexpected error occurred: {e}")
 
     def show_help(self):
-        print("Available commands:")
-        print("  add <desc> [--priority p] [--due date]  - Add a new task")
-        print("  view [--status s] [--priority p]        - View tasks (optionally filtered)")
-        print("  search <keyword>                        - Search tasks by description")
-        print("  complete <id>                           - Mark a task as complete")
-        print("  update <id> [desc] [--priority p] ...   - Update task fields")
-        print("  delete <id>                             - Delete a task")
-        print("  exit / quit                             - Exit the application")
+        table = Table(title="[bold magenta]Available Commands[/]", box=box.ASCII2, border_style="yellow")
+        table.add_column("Command", style="cyan", no_wrap=True)
+        table.add_column("Description", style="green")
+
+        table.add_row("add <desc> [--priority p] [--due date]", "Add a new task")
+        table.add_row("view [--status s] [--priority p]", "View tasks (optionally filtered)")
+        table.add_row("search <keyword>", "Search tasks by description")
+        table.add_row("complete <id>", "Mark a task as complete")
+        table.add_row("update <id> [desc] ...", "Update task fields")
+        table.add_row("delete <id>", "Delete a task")
+        table.add_row("exit / quit", "Exit the application")
+
+        self.console.print(table)
 
     def handle_add(self, args):
         pos_args, flags = self._parse_flags(args)
@@ -132,7 +170,7 @@ class TodoCLI:
             return
         
         description = " ".join(pos_args)
-        priority = Priority.from_str(flags.get("priority", "medium"))
+        priority = Priority.from_str(str(flags.get("priority", "medium")))
         due_date = None
         if "due" in flags:
             try:
@@ -141,7 +179,10 @@ class TodoCLI:
                 print(f"Warning: Invalid date format '{flags['due']}'. Use YYYY-MM-DD.")
 
         task = self.todo_list.add_task(description, priority=priority, due_date=due_date)
-        print(f"Task '{task.description}' added with ID {task.id}.")
+        self._print_feedback(
+            f"Task '[cyan]{task.description}[/]' added with ID [bold cyan]{task.id}[/].",
+            title="Task Added"
+        )
         self._save()
 
     def handle_view(self, args):
@@ -171,17 +212,20 @@ class TodoCLI:
 
     def handle_complete(self, args):
         if not args:
-            print("Usage: complete <id>")
+            self._print_error("Usage: complete <id>")
             return
         try:
             task_id = int(args[0])
             task = self.todo_list.mark_complete(task_id)
-            print(f"Task ID {task.id} marked complete.")
+            self._print_feedback(
+                f"Task ID [bold cyan]{task.id}[/] marked complete.",
+                title="Task Completed"
+            )
             self._save()
         except ValueError:
-            print("Error: Task ID must be an integer.")
+            self._print_error("Task ID must be an integer.")
         except TaskNotFoundError as e:
-            print(f"Error: {e}")
+            self._print_error(str(e))
 
     def handle_update(self, args):
         pos_args, flags = self._parse_flags(args)
@@ -195,7 +239,7 @@ class TodoCLI:
             
             priority = None
             if "priority" in flags:
-                priority = Priority.from_str(flags["priority"])
+                priority = Priority.from_str(str(flags["priority"]))
             
             due_date = None
             if "due" in flags:
@@ -210,23 +254,30 @@ class TodoCLI:
                 priority=priority,
                 due_date=due_date
             )
-            print(f"Task ID {task.id} updated.")
+            self._print_feedback(
+                f"Task ID [bold cyan]{task.id}[/] updated.",
+                title="Task Updated"
+            )
             self._save()
         except ValueError:
-            print("Error: Task ID must be an integer.")
+            self._print_error("Task ID must be an integer.")
         except TaskNotFoundError as e:
-            print(f"Error: {e}")
+            self._print_error(str(e))
 
     def handle_delete(self, args):
         if not args:
-            print("Usage: delete <id>")
+            self._print_error("Usage: delete <id>")
             return
         try:
             task_id = int(args[0])
             self.todo_list.delete_task(task_id)
-            print(f"Task ID {task_id} deleted.")
+            self._print_feedback(
+                f"Task ID [bold cyan]{task_id}[/] deleted.",
+                title="Task Deleted",
+                style="red"
+            )
             self._save()
         except ValueError:
-            print("Error: Task ID must be an integer.")
+            self._print_error("Task ID must be an integer.")
         except TaskNotFoundError as e:
-            print(f"Error: {e}")
+            self._print_error(str(e))
