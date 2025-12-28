@@ -17,7 +17,7 @@ class PersistenceManager:
                     "id": t.id, 
                     "description": t.description, 
                     "completed": t.completed,
-                    "priority": t.priority.value,
+                    "priority": t.priority,
                     "due_date": t.due_date.isoformat() if t.due_date else None
                 }
                 for t in tasks

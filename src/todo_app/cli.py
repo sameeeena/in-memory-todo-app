@@ -52,15 +52,15 @@ class TodoCLI:
         table.add_column("Description", style="green")
 
         priority_colors = {
-            Priority.HIGH: "bold red",
-            Priority.MEDIUM: "yellow",
-            Priority.LOW: "blue"
+            "high": "bold red",
+            "medium": "yellow",
+            "low": "blue"
         }
 
         for task in tasks:
             status = "[bold green]✔[/]" if task.completed else "[bold red]✘[/]"
-            p_color = priority_colors.get(task.priority, "white")
-            priority_str = f"[{p_color}]{task.priority.value.upper()}[/]"
+            p_color = priority_colors.get(task.priority.lower(), "white")
+            priority_str = f"[{p_color}]{task.priority.upper()}[/]"
             due_str = str(task.due_date) if task.due_date else "-"
             
             table.add_row(
@@ -83,12 +83,12 @@ class TodoCLI:
             if arg.startswith("--"):
                 if "=" in arg:
                     flag_name, value = arg[2:].split("=", 1)
-                    flags[flag_name] = value
+                    flags[flag_name] = value.strip()
                     i += 1
                 else:
                     flag_name = arg[2:]
                     if i + 1 < len(args) and not args[i+1].startswith("--"):
-                        flags[flag_name] = args[i+1]
+                        flags[flag_name] = args[i+1].strip()
                         i += 2
                     else:
                         flags[flag_name] = True

@@ -13,24 +13,21 @@ class TaskNotFoundError(TodoError):
         super().__init__(f"Task with ID {task_id} not found.")
         self.task_id = task_id
 
-class Priority(Enum):
+class Priority:
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
 
-    @classmethod
-    def from_str(cls, value: str):
-        try:
-            return cls(value.lower())
-        except ValueError:
-            return cls.MEDIUM
+    @staticmethod
+    def from_str(value: str) -> str:
+        return value if value else Priority.MEDIUM
 
 @dataclass
 class TodoItem:
     id: int
     description: str
     completed: bool = False
-    priority: Priority = Priority.MEDIUM
+    priority: str = Priority.MEDIUM
     due_date: Optional[date] = None
 
 class TodoList:
@@ -41,7 +38,7 @@ class TodoList:
                 self._tasks[task.id] = task
         self._next_id: int = start_id
 
-    def add_task(self, description: str, priority: Priority = Priority.MEDIUM, due_date: Optional[date] = None) -> TodoItem:
+    def add_task(self, description: str, priority: str = Priority.MEDIUM, due_date: Optional[date] = None) -> TodoItem:
         """Adds a new task and returns it."""
         task = TodoItem(
             id=self._next_id, 
@@ -53,7 +50,7 @@ class TodoList:
         self._next_id += 1
         return task
 
-    def get_tasks(self, status: Optional[bool] = None, priority: Optional[Priority] = None) -> List[TodoItem]:
+    def get_tasks(self, status: Optional[bool] = None, priority: Optional[str] = None) -> List[TodoItem]:
         """Returns all tasks, optionally filtered."""
         tasks = list(self._tasks.values())
         if status is not None:
@@ -77,7 +74,7 @@ class TodoList:
         return task
 
     def update_task(self, task_id: int, new_description: Optional[str] = None, 
-                   priority: Optional[Priority] = None, due_date: Optional[date] = None) -> TodoItem:
+                   priority: Optional[str] = None, due_date: Optional[date] = None) -> TodoItem:
         """Updates a task's fields."""
         if task_id not in self._tasks:
             raise TaskNotFoundError(task_id)
